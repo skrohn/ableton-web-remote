@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-REMOTE_PKG_DIR = Path(__file__).resolve().parent / "remote_script" / "AbletonWebRemote"
+REMOTE_PKG_DIR = Path(__file__).resolve().parent.parent / "remote_script" / "AbletonWebRemote"
 sys.path.insert(0, str(REMOTE_PKG_DIR))
 
 from qr import render_svg_qr, render_terminal_qr

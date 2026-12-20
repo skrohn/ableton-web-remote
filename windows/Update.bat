@@ -1,8 +1,7 @@
 @echo off
 setlocal
 
-cd /d "%~dp0"
-set "APP_DIR=%~dp0"
+for %%I in ("%~dp0..") do set "APP_DIR=%%~fI"
 set "REPO=skrohn/ableton-web-remote"
 set "BRANCH=main"
 set "ZIP_URL=https://github.com/%REPO%/archive/refs/heads/%BRANCH%.zip"

@@ -1,9 +1,7 @@
 #!/bin/bash
 set -e
 
-cd "$(dirname "$0")"
-APP_DIR="$(pwd)"
-
+APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 REPO="skrohn/ableton-web-remote"
 BRANCH="main"
 ZIP_URL="https://github.com/${REPO}/archive/refs/heads/${BRANCH}.zip"
@@ -44,7 +42,7 @@ fi
 
 echo "Updating files in: $APP_DIR"
 cp -R "$EXTRACTED_DIR"/. "$APP_DIR"/
-chmod +x "$APP_DIR"/*.command "$APP_DIR"/server.py 2>/dev/null || true
+chmod +x "$APP_DIR"/mac/*.command "$APP_DIR"/dev/*.command "$APP_DIR"/dev/server.py 2>/dev/null || true
 
 TARGET_BASE="$HOME/Music/Ableton/User Library/Remote Scripts"
 TARGET_DIR="$TARGET_BASE/AbletonWebRemote"

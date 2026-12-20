@@ -1,11 +1,10 @@
 @echo off
 setlocal
 
-cd /d "%~dp0"
-
+for %%I in ("%~dp0..") do set "ROOT_DIR=%%~fI"
 set "TARGET_BASE=%USERPROFILE%\Documents\Ableton\User Library\Remote Scripts"
 set "TARGET_DIR=%TARGET_BASE%\AbletonWebRemote"
-set "SOURCE_DIR=%~dp0remote_script\AbletonWebRemote"
+set "SOURCE_DIR=%ROOT_DIR%\remote_script\AbletonWebRemote"
 
 echo ============================================================
 echo   Ableton Web Remote - Installer for Ableton Live 12 (Windows)
@@ -23,7 +22,7 @@ if exist "%TARGET_DIR%" rmdir /s /q "%TARGET_DIR%"
 xcopy /E /I /Q /Y "%SOURCE_DIR%" "%TARGET_DIR%" >nul
 if exist "%TARGET_DIR%\__pycache__" rmdir /s /q "%TARGET_DIR%\__pycache__"
 
-echo Installed self-contained Remote Script to:
+echo Installed AbletonWebRemote to:
 echo   %TARGET_DIR%
 echo.
 echo Next steps in Ableton Live 12:
@@ -36,7 +35,7 @@ echo.
 echo That's it! The web remote starts automatically whenever Ableton
 echo Live 12 is open (no Python installation or launcher needed).
 echo.
-echo Tip: Double-click 'open_remote.bat' to open it in your browser
-echo and tap the QR icon in the top-right to share with your band!
+echo Tip: Double-click 'windows\Open-Remote.bat' to open the QR code
+echo in your browser so your bandmates can scan it!
 echo.
 pause

@@ -3,5 +3,4 @@ __pycache__/
 .DS_Store
 .vscode/
 .idea/
-promo/
 current_url.txt
