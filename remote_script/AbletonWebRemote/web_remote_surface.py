@@ -1,40 +1,34 @@
 """
-AbletonWebRemote — Lightweight, zero-dependency Control Surface for Ableton Live 12.
+AbletonWebRemote — Self-contained Control Surface & Embedded Web Server for Ableton Live 12.
 
-Communicates over localhost UDP JSON with the companion web server:
-  - Listens for commands on 127.0.0.1:11000
-  - Pushes live state snapshots (chunked safely under macOS UDP limits) to 127.0.0.1:11001
+Runs directly inside Ableton Live 12's bundled Python 3.11 interpreter on both
+macOS and Windows — no external Python installation or launcher script needed.
 
-All Live Object Model (LOM) calls execute on Ableton Live's main thread via
-Live.Base.Timer (with automatic fallback to update_display).
+All Live Object Model (LOM) calls execute strictly on Ableton Live's main thread
+via Live.Base.Timer (with automatic fallback to update_display), while the embedded
+HTTP/SSE server runs on daemon threads communicating through thread-safe queues.
 """
 
 import json
-import socket
+import queue
 import time
 import traceback
 
 import Live
 
-LISTEN_HOST = "127.0.0.1"
-LISTEN_PORT = 11000
-DEFAULT_REPLY_HOST = "127.0.0.1"
-DEFAULT_REPLY_PORT = 11001
-
-# macOS defaults net.inet.udp.maxdgram to 9216 bytes; keep chunks well below that.
-MAX_CHUNK_CHARS = 3500
+from .embedded_http import EmbeddedWebServer, StateHub
 
 
 class AbletonWebRemoteSurface:
-    """Framework-free Ableton Live Control Surface for remote web control."""
+    """Framework-free Ableton Live Control Surface with embedded Wi-Fi web remote."""
 
     def __init__(self, c_instance):
         self._c_instance = c_instance
-        self._socket = None
         self._timer = None
-        self._reply_addr = (DEFAULT_REPLY_HOST, DEFAULT_REPLY_PORT)
+        self._hub = StateHub()
+        self._cmd_queue = queue.Queue(maxsize=256)
+        self._web = EmbeddedWebServer(self._hub, self._cmd_queue)
 
-        self._seq = 0
         self._last_state_json = ""
         self._last_push_time = 0.0
         self._last_record_start_time = None
@@ -43,13 +37,10 @@ class AbletonWebRemoteSurface:
         self._paused_grace_until = 0.0
         self._disconnected = False
 
-        self._setup_socket()
+        # Publish initial snapshot before opening HTTP port
+        self._push_state(force=True)
+        self._start_web_server()
         self._setup_timer()
-        self._log("AbletonWebRemote initialized (UDP listen %s:%d)" % (LISTEN_HOST, LISTEN_PORT))
-        try:
-            self._c_instance.show_message("AbletonWebRemote connected")
-        except Exception:
-            pass
 
     # ------------------------------------------------------------------
     # Lifecycle & Ableton C++ host hooks
@@ -63,12 +54,12 @@ class AbletonWebRemoteSurface:
             except Exception:
                 pass
             self._timer = None
-        if self._socket is not None:
+        if self._web is not None:
             try:
-                self._socket.close()
+                self._web.stop()
             except Exception:
                 pass
-            self._socket = None
+            self._web = None
         self._log("AbletonWebRemote disconnected")
 
     def refresh_state(self):
@@ -125,21 +116,20 @@ class AbletonWebRemoteSurface:
         except Exception:
             pass
 
-    def _setup_socket(self):
+    def _start_web_server(self):
         try:
-            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            url = self._web.start()
+            self._log("AbletonWebRemote listening at %s" % url)
             try:
-                sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 262144)
-                sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 262144)
+                self._c_instance.show_message("AbletonWebRemote: %s" % url)
             except Exception:
                 pass
-            sock.setblocking(False)
-            sock.bind((LISTEN_HOST, LISTEN_PORT))
-            self._socket = sock
         except Exception as exc:
-            self._log("Failed to bind UDP socket: %s" % exc)
-            self._socket = None
+            self._log("Failed to start embedded HTTP server: %s\n%s" % (exc, traceback.format_exc()))
+            try:
+                self._c_instance.show_message("AbletonWebRemote failed to start web server (see Log.txt)")
+            except Exception:
+                pass
 
     def _setup_timer(self):
         # Try 30ms high-responsiveness timer; gracefully fall back to update_display()
@@ -158,28 +148,22 @@ class AbletonWebRemoteSurface:
             self._timer = None
 
     def _poll(self):
-        if self._disconnected or self._socket is None:
+        if self._disconnected:
             return
 
         handled_any = False
         force_push = False
 
-        # Drain all pending UDP command packets
+        # Drain all pending commands enqueued by the embedded HTTP server
         for _ in range(64):
             try:
-                raw, addr = self._socket.recvfrom(65535)
-            except BlockingIOError:
-                break
-            except Exception:
+                payload = self._cmd_queue.get_nowait()
+            except queue.Empty:
                 break
 
             try:
-                payload = json.loads(raw.decode("utf-8"))
                 if not isinstance(payload, dict):
                     continue
-                reply_port = payload.get("reply_port")
-                if isinstance(reply_port, int) and 1 <= reply_port <= 65535:
-                    self._reply_addr = (addr[0], reply_port)
                 cmd = payload.get("cmd")
                 if cmd in ("ping", "request_state"):
                     force_push = True
@@ -726,6 +710,8 @@ class AbletonWebRemoteSurface:
         loop_length_bars = round(loop_length / bpb, 2)
 
         return {
+            "connected": True,
+            "mode": "live",
             "transport": {
                 "is_playing": bool(song.is_playing),
                 "is_paused": bool(self._is_paused and not song.is_playing),
@@ -758,7 +744,7 @@ class AbletonWebRemoteSurface:
         }
 
     def _push_state(self, force=False):
-        if self._socket is None or self._disconnected:
+        if self._disconnected or self._hub is None:
             return
         try:
             state = self._build_state()
@@ -768,23 +754,9 @@ class AbletonWebRemoteSurface:
             return
 
         now = time.monotonic()
-        # Deduplicate unchanged snapshots, but always send a heartbeat every 1.0s
         if not force and encoded == self._last_state_json and (now - self._last_push_time < 1.0):
             return
 
         self._last_state_json = encoded
         self._last_push_time = now
-        self._seq += 1
-
-        total = max(1, (len(encoded) + MAX_CHUNK_CHARS - 1) // MAX_CHUNK_CHARS)
-        for part in range(total):
-            chunk = encoded[part * MAX_CHUNK_CHARS : (part + 1) * MAX_CHUNK_CHARS]
-            packet = json.dumps(
-                {"id": self._seq, "p": part, "n": total, "d": chunk},
-                ensure_ascii=True,
-                separators=(",", ":"),
-            ).encode("ascii")
-            try:
-                self._socket.sendto(packet, self._reply_addr)
-            except Exception:
-                break
+        self._hub.publish_json(encoded)

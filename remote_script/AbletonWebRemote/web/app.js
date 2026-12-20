@@ -1098,7 +1098,7 @@
   // Wake Lock & QR Modal
   el.btnWakeLock.addEventListener("click", toggleWakeLock);
 
-  el.btnQr.addEventListener("click", async () => {
+  async function openQrModal() {
     el.qrModal.classList.remove("hidden");
     try {
       const res = await fetch("/api/info");
@@ -1109,7 +1109,16 @@
     } catch (_) {
       el.qrUrlLan.textContent = window.location.href;
     }
-  });
+  }
+
+  el.btnQr.addEventListener("click", openQrModal);
+
+  if (new URLSearchParams(window.location.search).get("qr") === "1") {
+    openQrModal();
+    try {
+      window.history.replaceState({}, "", "/");
+    } catch (_) {}
+  }
 
   el.btnCloseQr.addEventListener("click", () => el.qrModal.classList.add("hidden"));
   el.qrModal.addEventListener("click", (e) => {

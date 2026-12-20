@@ -4,3 +4,4 @@ __pycache__/
 .vscode/
 .idea/
 promo/
+current_url.txt

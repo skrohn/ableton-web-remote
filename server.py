@@ -29,9 +29,12 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+REMOTE_PKG_DIR = Path(__file__).resolve().parent / "remote_script" / "AbletonWebRemote"
+sys.path.insert(0, str(REMOTE_PKG_DIR))
+
 from qr import render_svg_qr, render_terminal_qr
 
-WEB_DIR = Path(__file__).resolve().parent / "web"
+WEB_DIR = REMOTE_PKG_DIR / "web"
 
 
 # ----------------------------------------------------------------------
@@ -965,13 +968,10 @@ class RemoteRequestHandler(BaseHTTPRequestHandler):
 # ----------------------------------------------------------------------
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Ableton Web Remote Server")
+    parser = argparse.ArgumentParser(description="Ableton Web Remote Demo Simulator")
     parser.add_argument("--host", default="0.0.0.0", help="Bind address (default: 0.0.0.0)")
     parser.add_argument("--port", type=int, default=8080, help="HTTP port (default: 8080)")
-    parser.add_argument("--ableton-host", default="127.0.0.1", help="Ableton UDP host")
-    parser.add_argument("--ableton-port", type=int, default=11000, help="Ableton UDP command port")
-    parser.add_argument("--reply-port", type=int, default=11001, help="Local UDP state reply port")
-    parser.add_argument("--demo", action="store_true", help="Run built-in rehearsal simulator without Ableton")
+    parser.add_argument("--demo", action="store_true", help="Run built-in rehearsal simulator (default)")
     args = parser.parse_args()
 
     lan_ip = get_lan_ip()
@@ -984,31 +984,23 @@ def main() -> None:
         "bonjour_url": bonjour_url,
         "ip": lan_ip,
         "port": args.port,
-        "mode": "demo" if args.demo else "live",
+        "mode": "demo",
     }
 
     hub = StateHub()
-    if args.demo:
-        engine: Any = DemoAbletonEngine(hub)
-    else:
-        engine = AbletonBridge(
-            hub=hub,
-            ableton_host=args.ableton_host,
-            ableton_port=args.ableton_port,
-            reply_port=args.reply_port,
-        )
+    engine: Any = DemoAbletonEngine(hub)
 
     httpd = RemoteHTTPServer((args.host, args.port), engine, hub, server_info)
 
     def _shutdown(signum: int, frame: Any) -> None:
-        print("\nShutting down Ableton Web Remote...")
+        print("\nShutting down Ableton Web Remote Demo...")
         engine.stop()
         threading.Thread(target=httpd.shutdown, daemon=True).start()
 
     signal.signal(signal.SIGINT, _shutdown)
     signal.signal(signal.SIGTERM, _shutdown)
 
-    mode_label = "DEMO SIMULATOR MODE (no Ableton required)" if args.demo else "LIVE MODE (listening for Ableton Live 12)"
+    mode_label = "DEMO SIMULATOR MODE (no Ableton required)"
     print("=" * 60)
     print("  ABLETON WEB REMOTE")
     print(f"  {mode_label}")

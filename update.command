@@ -9,7 +9,7 @@ BRANCH="main"
 ZIP_URL="https://github.com/${REPO}/archive/refs/heads/${BRANCH}.zip"
 
 echo "============================================================"
-echo "  Ableton Web Remote — Updater"
+echo "  Ableton Web Remote — Updater (macOS)"
 echo "============================================================"
 echo ""
 echo "Downloading latest version from GitHub (${REPO})..."
@@ -43,11 +43,9 @@ if [ ! -d "$EXTRACTED_DIR" ]; then
 fi
 
 echo "Updating files in: $APP_DIR"
-# Copy updated files without touching any local .git folder
 cp -R "$EXTRACTED_DIR"/. "$APP_DIR"/
 chmod +x "$APP_DIR"/*.command "$APP_DIR"/server.py 2>/dev/null || true
 
-# Sync Ableton Live 12 Remote Script automatically
 TARGET_BASE="$HOME/Music/Ableton/User Library/Remote Scripts"
 TARGET_DIR="$TARGET_BASE/AbletonWebRemote"
 SOURCE_DIR="$APP_DIR/remote_script/AbletonWebRemote"
@@ -65,9 +63,8 @@ echo ""
 echo "============================================================"
 echo "  Update complete!"
 echo "============================================================"
-echo "  1. If Ableton Live 12 is open, restart it once so the"
-echo "     updated Remote Script loads."
-echo "  2. Restart 'start.command' if it was already running."
+echo "  If Ableton Live 12 is open, restart it once so the"
+echo "  updated Remote Script loads."
 echo ""
 read -n 1 -s -r -p "Press any key to close..."
 echo ""
