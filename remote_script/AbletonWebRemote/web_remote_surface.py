@@ -32,9 +32,13 @@ class AbletonWebRemoteSurface:
         self._last_state_json = ""
         self._last_push_time = 0.0
         self._last_record_start_time = None
+        self._last_play_start_time = 0.0
         self._is_paused = False
+        self._paused_at_time = None
+        self._pause_snap_pending = False
         self._paused_anchor = None
         self._paused_grace_until = 0.0
+        self._was_playing = False
         self._disconnected = False
 
         # Publish initial snapshot before opening HTTP port
@@ -178,18 +182,28 @@ class AbletonWebRemoteSurface:
             song = self._c_instance.song()
             is_playing = bool(song.is_playing)
             if is_playing:
-                self._is_paused = False
-                self._paused_anchor = None
+                # Only clear pause if Live genuinely started playing (not while still stopping after Pause)
+                if not self._pause_snap_pending or now > self._paused_grace_until:
+                    if self._is_paused:
+                        self._clear_pause()
+                        force_push = True
             elif self._is_paused:
-                cur_time = float(song.current_song_time)
-                if now <= self._paused_grace_until or self._paused_anchor is None:
-                    # Let Live settle current_song_time right after stop_playing()
-                    self._paused_anchor = cur_time
-                elif abs(cur_time - self._paused_anchor) > 0.25:
-                    # User manually moved the cursor in Live while paused -> exit pause state
-                    self._is_paused = False
-                    self._paused_anchor = None
+                # Once Live has stopped, park playhead at exact paused beat so Spacebar/Play resumes here
+                if self._pause_snap_pending and self._paused_at_time is not None:
+                    song.current_song_time = self._paused_at_time
+                    self._paused_anchor = self._paused_at_time
+                    self._pause_snap_pending = False
+                    self._paused_grace_until = now + 0.15
                     force_push = True
+                else:
+                    cur_time = float(song.current_song_time)
+                    if now <= self._paused_grace_until or self._paused_anchor is None:
+                        self._paused_anchor = cur_time
+                    elif abs(cur_time - self._paused_anchor) > 0.25:
+                        # User manually moved the cursor in Live while paused -> exit pause state
+                        self._clear_pause()
+                        force_push = True
+            self._was_playing = is_playing
         except Exception:
             is_playing = False
 
@@ -204,21 +218,26 @@ class AbletonWebRemoteSurface:
 
     def _clear_pause(self):
         self._is_paused = False
+        self._paused_at_time = None
+        self._pause_snap_pending = False
         self._paused_anchor = None
 
     def _seek_to(self, song, target_time):
         """Move playhead to target_time (beats) and clear pause so Play starts here."""
+        target = max(0.0, float(target_time))
         self._clear_pause()
-        song.current_song_time = max(0.0, float(target_time))
+        self._last_play_start_time = target
+        song.current_song_time = target
 
     def _begin_playback(self, song, allow_resume=False):
-        """Resume from pause if paused & unmoved, otherwise start from current playhead/marker."""
-        should_resume = allow_resume and self._is_paused
+        """Resume from exact paused beat if paused, otherwise start from current playhead/marker."""
+        resume_time = self._paused_at_time if (allow_resume and self._is_paused) else None
         self._clear_pause()
-        if should_resume:
-            song.continue_playing()
+        if resume_time is not None:
+            song.current_song_time = resume_time
         else:
-            song.start_playing()
+            self._last_play_start_time = float(song.current_song_time)
+        song.start_playing()
 
     def _handle_command(self, cmd, data):
         song = self._c_instance.song()
@@ -226,15 +245,23 @@ class AbletonWebRemoteSurface:
         # --- Transport & Recording ---
         if cmd == "play_toggle":
             if song.is_playing:
-                song.stop_playing()
+                paused_time = max(0.0, float(song.current_song_time))
                 self._is_paused = True
-                self._paused_anchor = float(song.current_song_time)
-                self._paused_grace_until = time.monotonic() + 0.15
+                self._paused_at_time = paused_time
+                self._pause_snap_pending = True
+                self._paused_anchor = paused_time
+                self._paused_grace_until = time.monotonic() + 0.4
+                song.stop_playing()
+                if not song.is_playing:
+                    song.current_song_time = paused_time
+                    self._pause_snap_pending = False
+                    self._paused_grace_until = time.monotonic() + 0.15
             else:
                 self._begin_playback(song, allow_resume=True)
 
         elif cmd == "start_playing":
             self._clear_pause()
+            self._last_play_start_time = float(song.current_song_time)
             song.start_playing()
 
         elif cmd == "continue_playing":
@@ -242,9 +269,15 @@ class AbletonWebRemoteSurface:
             song.continue_playing()
 
         elif cmd == "stop":
+            was_paused = self._is_paused
             self._clear_pause()
             if song.is_playing:
                 song.stop_playing()
+                if not song.is_playing:
+                    song.current_song_time = max(0.0, float(self._last_play_start_time))
+            elif was_paused:
+                # First Stop while paused returns playhead to where playback started
+                song.current_song_time = max(0.0, float(self._last_play_start_time))
             else:
                 # Classic DAW behavior: pressing Stop while already stopped rewinds to bar 1
                 self._seek_to(song, 0.0)
@@ -256,6 +289,7 @@ class AbletonWebRemoteSurface:
                 song.stop_playing()
             else:
                 self._last_record_start_time = float(song.current_song_time)
+                self._last_play_start_time = float(song.current_song_time)
                 song.record_mode = True
                 if not song.is_playing:
                     self._begin_playback(song, allow_resume=False)
