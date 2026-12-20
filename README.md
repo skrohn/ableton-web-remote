@@ -2,6 +2,8 @@
 
 A zero-dependency local Wi-Fi web remote that runs **directly inside Ableton Live 12** (macOS & Windows) — no external Python installation, no background server to launch, and no apps to install on bandmates' phones.
 
+> **New to GitHub or just want the quick guide?** Open **[Quick-Start-Manual.pdf](./Quick-Start-Manual.pdf)** (printable 2-page musician's guide for Mac & Windows).
+
 ## Features
 - **Zero-Launcher Built-In Server**: Runs inside Ableton Live 12's own bundled Python 3.11. Just open Ableton Live 12 and the web remote is immediately live on your rehearsal Wi-Fi.
 - **Transport & Recording**: Giant **Play / Pause / Resume**, **Stop**, **Record** (with glowing REC alert), **Start (Bar 1)**, **Undo / Redo**, **Click (Metronome)**, **Loop**, **Tap Tempo**, BPM nudges/editor, and ±1 / ±4 bar jumps.
