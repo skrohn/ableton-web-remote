@@ -69,6 +69,8 @@
     btnCloseQr: document.getElementById("btn-close-qr"),
     qrUrlLan: document.getElementById("qr-url-lan"),
     qrUrlBonjour: document.getElementById("qr-url-bonjour"),
+    qrAutoOpenRow: document.getElementById("qr-auto-open-row"),
+    chkAutoOpenQr: document.getElementById("chk-auto-open-qr"),
     bpmModal: document.getElementById("bpm-modal"),
     btnCloseBpm: document.getElementById("btn-close-bpm"),
     bpmForm: document.getElementById("bpm-form"),
@@ -1106,9 +1108,30 @@
       el.qrUrlLan.textContent = info.url || window.location.href;
       el.qrUrlBonjour.textContent = info.bonjour_url || "";
       el.qrUrlBonjour.classList.toggle("hidden", !info.bonjour_url);
+      const supportsSetting = info.mode === "live" && typeof info.auto_open_qr === "boolean";
+      if (el.qrAutoOpenRow) el.qrAutoOpenRow.classList.toggle("hidden", !supportsSetting);
+      if (supportsSetting && el.chkAutoOpenQr) {
+        el.chkAutoOpenQr.checked = Boolean(info.auto_open_qr);
+      }
     } catch (_) {
       el.qrUrlLan.textContent = window.location.href;
     }
+  }
+
+  if (el.chkAutoOpenQr) {
+    el.chkAutoOpenQr.addEventListener("change", async () => {
+      const enabled = el.chkAutoOpenQr.checked;
+      try {
+        await fetch("/api/settings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ auto_open_qr: enabled }),
+        });
+        showToast(enabled ? "Auto-open QR on startup: ON" : "Auto-open QR on startup: OFF");
+      } catch (_) {
+        showToast("Could not save setting");
+      }
+    });
   }
 
   el.btnQr.addEventListener("click", openQrModal);

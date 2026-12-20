@@ -16,7 +16,12 @@ import traceback
 
 import Live
 
-from .embedded_http import EmbeddedWebServer, StateHub
+from .embedded_http import EmbeddedWebServer, StateHub, load_config, open_qr_in_browser
+
+# Tracks how many times AbletonWebRemote was instantiated in this Live process.
+# 1 = initial Ableton startup (respects auto_open_qr);
+# >= 2 = user manually toggled Control Surface off -> on in Live Settings (always show QR).
+_SESSION_INIT_COUNT = 0
 
 
 class AbletonWebRemoteSurface:
@@ -122,13 +127,18 @@ class AbletonWebRemoteSurface:
             pass
 
     def _start_web_server(self):
+        global _SESSION_INIT_COUNT
         try:
             url = self._web.start()
-            self._log("AbletonWebRemote listening at %s" % url)
+            _SESSION_INIT_COUNT += 1
+            self._log("AbletonWebRemote listening at %s (init #%d)" % (url, _SESSION_INIT_COUNT))
             try:
                 self._c_instance.show_message("AbletonWebRemote: %s" % url)
             except Exception:
                 pass
+            cfg = load_config()
+            if cfg.get("auto_open_qr", True) or _SESSION_INIT_COUNT >= 2:
+                open_qr_in_browser(self._web.port)
         except Exception as exc:
             self._log("Failed to start embedded HTTP server: %s\n%s" % (exc, traceback.format_exc()))
             try:

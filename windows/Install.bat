@@ -32,10 +32,8 @@ echo   3. Under 'Control Surface', select: AbletonWebRemote
 echo      (Leave Input and Output set to 'None'.)
 echo   4. If Windows Defender Firewall asks, click 'Allow' for Private networks.
 echo.
-echo That's it! The web remote starts automatically whenever Ableton
-echo Live 12 is open (no Python installation or launcher needed).
-echo.
-echo Tip: Double-click 'windows\Open-Remote.bat' to open the QR code
-echo in your browser so your bandmates can scan it!
+echo That's it! When Ableton Live 12 starts, a browser tab with the
+echo scannable QR code will open automatically (you can toggle that
+echo on/off inside the QR popup, or double-click 'windows\Show-QR-Code.url').
 echo.
 pause

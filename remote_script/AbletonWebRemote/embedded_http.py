@@ -17,6 +17,7 @@ import queue
 import socket
 import sys
 import threading
+import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -27,7 +28,63 @@ from .qr import render_svg_qr
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 WEB_DIR = PACKAGE_DIR / "web"
+CONFIG_FILE = PACKAGE_DIR.parent / "AbletonWebRemote_config.json"
 DEFAULT_PORT = 8080
+
+_CONFIG_LOCK = threading.Lock()
+_DEFAULT_CONFIG: dict[str, Any] = {
+    "auto_open_qr": True,
+}
+
+
+def load_config() -> dict[str, Any]:
+    """Load persistent user settings (stored outside AbletonWebRemote/ so updates preserve them)."""
+    cfg = dict(_DEFAULT_CONFIG)
+    with _CONFIG_LOCK:
+        try:
+            if CONFIG_FILE.is_file():
+                raw = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+                if isinstance(raw, dict):
+                    if "auto_open_qr" in raw:
+                        cfg["auto_open_qr"] = bool(raw["auto_open_qr"])
+        except Exception:
+            pass
+    return cfg
+
+
+def save_config(patch: dict[str, Any]) -> dict[str, Any]:
+    """Persist user settings patch atomically and return full config."""
+    with _CONFIG_LOCK:
+        cfg = dict(_DEFAULT_CONFIG)
+        try:
+            if CONFIG_FILE.is_file():
+                raw = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+                if isinstance(raw, dict):
+                    cfg.update(raw)
+        except Exception:
+            pass
+        if "auto_open_qr" in patch:
+            cfg["auto_open_qr"] = bool(patch["auto_open_qr"])
+        try:
+            CONFIG_FILE.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+        except Exception:
+            pass
+    return cfg
+
+
+def open_qr_in_browser(port: int, delay_seconds: float = 0.35) -> None:
+    """Open local QR modal in the default browser on a non-blocking daemon timer."""
+    target = f"http://127.0.0.1:{port}/?qr=1"
+
+    def _launch() -> None:
+        try:
+            webbrowser.open(target)
+        except Exception:
+            pass
+
+    t = threading.Timer(delay_seconds, _launch)
+    t.daemon = True
+    t.start()
 
 
 def detect_lan_ip() -> str:
@@ -201,6 +258,7 @@ class _RemoteRequestHandler(BaseHTTPRequestHandler):
         if path == "/api/info":
             info = dict(srv.server_info)
             info["clients"] = srv.hub.client_count()
+            info["auto_open_qr"] = load_config().get("auto_open_qr", True)
             self._send_json(info)
             return
 
@@ -237,6 +295,21 @@ class _RemoteRequestHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
         srv: _RemoteHTTPServer = self.server  # type: ignore[assignment]
+
+        if parsed.path == "/api/settings":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                raw = self.rfile.read(min(length, 16384))
+                payload = json.loads(raw.decode("utf-8"))
+                if not isinstance(payload, dict):
+                    self._send_json({"ok": False, "error": "Invalid JSON"}, status=HTTPStatus.BAD_REQUEST)
+                    return
+            except Exception as exc:
+                self._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+                return
+            updated = save_config(payload)
+            self._send_json({"ok": True, **updated})
+            return
 
         if parsed.path != "/api/cmd":
             self._send_json({"error": "Not found"}, status=HTTPStatus.NOT_FOUND)

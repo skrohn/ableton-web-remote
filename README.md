@@ -19,8 +19,8 @@ A zero-dependency local Wi-Fi web remote that runs **directly inside Ableton Liv
 
 ```text
 ableton-web-remote/
-├── mac/             # macOS double-click scripts (Install, Open-Remote, Update)
-├── windows/         # Windows double-click scripts (Install, Open-Remote, Update)
+├── mac/             # macOS scripts & shortcut (Install, Show-QR-Code.webloc, Update)
+├── windows/         # Windows scripts & shortcut (Install, Show-QR-Code.url, Update)
 ├── remote_script/   # Self-contained Ableton Live 12 Remote Script (installed automatically)
 └── dev/             # Optional standalone Demo Simulator (for testing without Ableton)
 ```
@@ -43,9 +43,11 @@ ableton-web-remote/
 
 ## Every Rehearsal
 
-1. **Just open Ableton Live 12** — Ableton's bottom status bar shows the address (e.g. `AbletonWebRemote: http://192.168.1.42:8080`).
-2. To connect phones, double-click **`mac/Open-Remote.command`** or **`windows/Open-Remote.bat`** — your browser opens straight to a **scannable QR code**.
-   - *Tip:* On iPhone/Android, tap **Share → Add to Home Screen** for a full-screen app experience, tap the **Sun icon** to keep the screen awake, or tap the **QR icon** on any phone to share with the rest of the band.
+1. **Just open Ableton Live 12** — a browser tab with the **scannable QR code** opens automatically!
+2. Bandmates on the same Wi-Fi point their phone cameras at the QR code and tap the link.
+3. Want to stop the QR tab from auto-opening (e.g. when mixing solo)? Uncheck **`Open QR automatically when Ableton starts`** at the bottom of the QR popup.
+   - To pop the QR code up again anytime: double-click **`mac/Show-QR-Code.webloc`** / **`windows/Show-QR-Code.url`**, open `http://localhost:8080`, tap the QR icon on any connected phone, **or** toggle `AbletonWebRemote` off → on in Ableton's Control Surface settings.
+   - *Tip:* On iPhone/Android, tap **Share → Add to Home Screen** for a full-screen app experience, and tap the **Sun icon** to keep the screen awake during takes.
 
 ---
 
