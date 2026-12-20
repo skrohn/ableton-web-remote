@@ -1,0 +1,10 @@
+{
+  "name": "Ableton Remote",
+  "short_name": "Ableton",
+  "description": "Local Wi-Fi remote control for Ableton Live 12 rehearsals and recording",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0d0e12",
+  "theme_color": "#0d0e12",
+  "orientation": "any"
+}

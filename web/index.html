@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0d0e12" />
+  <title>Ableton Remote</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Status & Timecode Bar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div id="conn-badge" class="status-pill offline">
+          <span class="status-dot"></span>
+          <span id="conn-label">CONNECTING</span>
+        </div>
+        <div id="rec-indicator" class="rec-pill hidden">● REC</div>
+      </div>
+
+      <div class="timecode-box" aria-label="Playhead position">
+        <div class="timecode-main">
+          <span id="tc-bar">001</span><span class="tc-sep">.</span><span id="tc-beat">1</span><span class="tc-sub" id="tc-sub">.1</span>
+        </div>
+        <div class="beat-dots" id="beat-dots" aria-hidden="true"></div>
+      </div>
+
+      <div class="topbar-right">
+        <button id="btn-wakelock" class="icon-btn" title="Keep screen awake" aria-label="Keep screen awake">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
+          </svg>
+        </button>
+        <button id="btn-qr" class="icon-btn" title="Share QR code with bandmates" aria-label="Share QR code">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+            <path d="M14 14h3v3h-3zM20 14v3h-3M14 20h6v-3"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Offline / Setup Banner (only visible when Live isn't connected yet) -->
+    <div id="offline-banner" class="offline-banner hidden">
+      <strong>Waiting for Ableton Live 12...</strong>
+      <span>Open Live on the studio Mac and select <code>AbletonWebRemote</code> in Settings → Link, Tempo &amp; MIDI → Control Surface.</span>
+    </div>
+
+    <!-- Pinned Transport & Recording Console -->
+    <section class="transport-panel" aria-label="Transport and Recording">
+      <div class="transport-primary">
+        <button id="btn-restart" class="t-btn t-btn-nav" title="Back to Bar 1">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+            <rect x="4" y="5" width="3" height="14" rx="1"></rect>
+            <polygon points="20,5 9,12 20,19"></polygon>
+          </svg>
+          <span>START</span>
+        </button>
+
+        <button id="btn-stop" class="t-btn t-btn-stop" title="Stop (tap again to rewind)">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
+            <rect x="5" y="5" width="14" height="14" rx="2"></rect>
+          </svg>
+          <span>STOP</span>
+        </button>
+
+        <button id="btn-play" class="t-btn t-btn-play" title="Play / Pause">
+          <svg id="icon-play" viewBox="0 0 24 24" width="26" height="26" fill="currentColor">
+            <polygon points="6,4 20,12 6,20"></polygon>
+          </svg>
+          <span id="label-play">PLAY</span>
+        </button>
+
+        <button id="btn-record" class="t-btn t-btn-rec" title="Arrangement Record">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor">
+            <circle cx="12" cy="12" r="8"></circle>
+          </svg>
+          <span id="label-rec">REC</span>
+        </button>
+      </div>
+
+      <div class="transport-secondary">
+        <button id="btn-scrap" class="util-btn util-scrap" title="Stop, Undo bad take, and rewind to record start">
+          <span class="util-title" id="scrap-label">SCRAP TAKE</span>
+        </button>
+        <button id="btn-undo" class="util-btn" title="Undo">
+          <span class="util-title">UNDO</span>
+        </button>
+        <button id="btn-redo" class="util-btn" title="Redo">
+          <span class="util-title">REDO</span>
+        </button>
+        <button id="btn-metro" class="util-btn" title="Toggle Metronome / Click">
+          <span class="util-title">CLICK</span>
+        </button>
+        <button id="btn-loop" class="util-btn" title="Toggle Arrangement Loop">
+          <span class="util-title">LOOP</span>
+        </button>
+        <button id="btn-tap" class="util-btn util-tap" title="Tap Tempo">
+          <span class="util-title">TAP</span>
+        </button>
+      </div>
+
+      <!-- Bar Jump & Tempo Strip -->
+      <div class="tempo-nav-bar">
+        <div class="nudge-group">
+          <button class="chip-btn" data-jump-bars="-4">-4</button>
+          <button class="chip-btn" data-jump-bars="-1">-1</button>
+          <span class="nudge-label">BARS</span>
+          <button class="chip-btn" data-jump-bars="1">+1</button>
+          <button class="chip-btn" data-jump-bars="4">+4</button>
+        </div>
+
+        <div class="tempo-group">
+          <button class="chip-btn" id="btn-bpm-down" aria-label="Decrease BPM">−</button>
+          <button class="bpm-display" id="btn-bpm-edit" title="Tap to set exact BPM">
+            <span id="bpm-val">120.0</span>
+            <small id="sig-val">4/4</small>
+          </button>
+          <button class="chip-btn" id="btn-bpm-up" aria-label="Increase BPM">+</button>
+        </div>
+      </div>
+
+      <!-- Loop Control Strip (shown when Loop is enabled) -->
+      <div id="loop-bar" class="loop-bar hidden" aria-label="Loop Controls">
+        <div class="loop-bar-top">
+          <div class="loop-readout">
+            <span class="loop-tag">LOOP</span>
+            <span id="loop-range">Bar 1 → 5 (4 bars)</span>
+          </div>
+          <div class="loop-pos-btns">
+            <button id="btn-loop-jump" class="mini-btn" title="Jump playhead to loop start">Jump</button>
+            <button id="btn-loop-start-here" class="mini-btn" title="Snap loop start to current playhead bar">Start Here</button>
+          </div>
+        </div>
+        <div class="loop-bar-controls">
+          <div class="loop-math-group" aria-label="Loop length">
+            <span class="loop-ctrl-label">LEN</span>
+            <button class="chip-btn loop-chip" id="btn-loop-halve" title="Halve loop length">÷2</button>
+            <button class="chip-btn loop-chip" id="btn-loop-len-minus" title="Shorten loop by 1 bar">−1</button>
+            <button class="chip-btn loop-chip" id="btn-loop-len-plus" title="Extend loop by 1 bar">+1</button>
+            <button class="chip-btn loop-chip" id="btn-loop-double" title="Double loop length">×2</button>
+          </div>
+          <div class="loop-shift-group" aria-label="Shift loop position">
+            <span class="loop-ctrl-label">MOVE</span>
+            <button class="chip-btn loop-chip" id="btn-loop-shift-left" title="Shift loop back 1 bar">◀</button>
+            <button class="chip-btn loop-chip" id="btn-loop-shift-right" title="Shift loop forward 1 bar">▶</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Mobile View Switcher Tabs (hidden on desktop/tablet split view) -->
+    <nav class="mobile-tabs" role="tablist">
+      <button class="tab-btn active" data-tab="locators" role="tab" aria-selected="true">
+        Locators <span class="tab-badge" id="badge-cues">0</span>
+      </button>
+      <button class="tab-btn" data-tab="tracks" role="tab" aria-selected="false">
+        Tracks &amp; Mixer <span class="tab-badge armed-badge" id="badge-armed">0</span>
+      </button>
+    </nav>
+
+    <!-- Main Workspace: Split on Tablet/Desktop, Tabbed on Phone -->
+    <main class="workspace">
+      <!-- LOCATORS / CUE POINTS PANEL -->
+      <section id="panel-locators" class="panel active-panel" aria-label="Arrangement Locators">
+        <div class="panel-header">
+          <div class="panel-title-stack">
+            <h2>Locators</h2>
+            <span class="panel-hint">Tap to jump · Hold to edit</span>
+          </div>
+          <label class="toggle-inline" title="Start playback immediately when tapping a locator">
+            <input type="checkbox" id="chk-autoplay-cue" />
+            <span>Jump &amp; Play</span>
+          </label>
+        </div>
+
+        <div class="cue-actions">
+          <button id="btn-prev-cue" class="action-btn">◀ Prev</button>
+          <button id="btn-drop-cue" class="action-btn action-accent">+ Drop / Del Cue</button>
+          <button id="btn-next-cue" class="action-btn">Next ▶</button>
+        </div>
+
+        <div id="cue-list" class="cue-grid"></div>
+        <div id="cue-empty" class="empty-state hidden">
+          No locators in this Live set yet.<br />
+          Tap <strong>+ Drop / Del Cue</strong> to mark the current bar, or add locators in Ableton's Arrangement View.
+        </div>
+      </section>
+
+      <!-- TRACKS & MIXER PANEL -->
+      <section id="panel-tracks" class="panel" aria-label="Tracks and Mixer">
+        <div class="panel-header panel-header-wrap">
+          <h2>Tracks</h2>
+          <div class="filter-pills">
+            <button class="pill-btn active" data-track-filter="all">All</button>
+            <button class="pill-btn" data-track-filter="groups">Groups <span class="pill-count" id="count-groups">0</span></button>
+            <button class="pill-btn" data-track-filter="armed">Armed <span class="pill-count" id="count-armed">0</span></button>
+            <button class="pill-btn" data-track-filter="unarmed">Unarmed <span class="pill-count" id="count-unarmed">0</span></button>
+          </div>
+        </div>
+
+        <!-- Master Volume Strip -->
+        <div class="master-strip">
+          <div class="master-top">
+            <span class="master-label">MASTER</span>
+            <button id="master-db" class="db-readout" title="Double-tap to reset to 0.0 dB">0.0 dB</button>
+          </div>
+          <div class="fader-wrap">
+            <div class="fader-zero-tick" aria-hidden="true"></div>
+            <input id="master-slider" class="vol-slider" type="range" min="0" max="1" step="0.002" value="0.85" aria-label="Master volume" />
+          </div>
+        </div>
+
+        <!-- Bulk Track Helpers -->
+        <div class="track-bulk-bar">
+          <button id="btn-disarm-all" class="bulk-btn">Disarm All</button>
+          <button id="btn-unsolo-all" class="bulk-btn">Unsolo All</button>
+          <button id="btn-unmute-all" class="bulk-btn">Unmute All</button>
+        </div>
+
+        <div id="track-list" class="track-list"></div>
+        <div id="track-empty" class="empty-state hidden">No tracks match this filter.</div>
+      </section>
+    </main>
+  </div>
+
+  <!-- QR Share Modal -->
+  <div id="qr-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="qr-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="qr-title">Join on Another Phone</h3>
+        <button id="btn-close-qr" class="icon-btn" aria-label="Close">✕</button>
+      </div>
+      <p class="modal-sub">Make sure everyone is on the same rehearsal Wi-Fi, then scan:</p>
+      <div class="qr-frame">
+        <img id="qr-img" src="/api/qr.svg" alt="QR Code for Ableton Remote" />
+      </div>
+      <div class="qr-urls">
+        <code id="qr-url-lan">Loading...</code>
+        <code id="qr-url-bonjour" class="muted-code"></code>
+      </div>
+    </div>
+  </div>
+
+  <!-- BPM Input Modal -->
+  <div id="bpm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="bpm-modal-title">
+    <div class="modal-card modal-sm">
+      <div class="modal-head">
+        <h3 id="bpm-modal-title">Set Tempo (BPM)</h3>
+        <button id="btn-close-bpm" class="icon-btn" aria-label="Close">✕</button>
+      </div>
+      <form id="bpm-form" class="bpm-form">
+        <input id="bpm-input" type="number" step="0.1" min="20" max="300" inputmode="decimal" required />
+        <button type="submit" class="action-btn action-accent">Set BPM</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Locator Edit Modal (opened by press-and-hold on a locator card) -->
+  <div id="cue-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="cue-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div class="cue-modal-heading">
+          <h3 id="cue-modal-title">Edit Locator</h3>
+          <span id="cue-modal-pos" class="cue-modal-pos">Bar 1.1</span>
+        </div>
+        <button id="btn-close-cue" class="icon-btn" aria-label="Close">✕</button>
+      </div>
+
+      <form id="cue-rename-form" class="cue-rename-form">
+        <input id="cue-name-input" type="text" maxlength="60" placeholder="Locator name" required />
+        <button type="submit" class="action-btn action-accent">Rename</button>
+      </form>
+
+      <button id="btn-cue-loop-section" class="action-btn action-cyan cue-modal-full">
+        Loop This Section
+      </button>
+
+      <div class="cue-move-section">
+        <div class="cue-move-head">
+          <span class="cue-section-label">Move Position (Bar Grid)</span>
+          <span id="cue-move-warning" class="cue-move-warning hidden">Stop playback to move</span>
+        </div>
+        <div class="cue-move-grid">
+          <button type="button" class="action-btn cue-move-btn" data-cue-move="-4">−4 Bars</button>
+          <button type="button" class="action-btn cue-move-btn" data-cue-move="-1">−1 Bar</button>
+          <button type="button" class="action-btn cue-move-btn" data-cue-move="1">+1 Bar</button>
+          <button type="button" class="action-btn cue-move-btn" data-cue-move="4">+4 Bars</button>
+        </div>
+        <button type="button" id="btn-cue-to-playhead" class="action-btn cue-modal-full cue-move-btn">
+          Move to Playhead (Bar 1)
+        </button>
+      </div>
+
+      <button type="button" id="btn-cue-delete" class="action-btn action-danger cue-modal-full cue-move-btn">
+        Delete Locator
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast Feedback -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
