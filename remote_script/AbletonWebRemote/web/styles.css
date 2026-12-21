@@ -1060,6 +1060,31 @@ body.is-recording .beat-dot.active {
   flex-shrink: 0;
 }
 
+.qr-credit {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.qr-credit a {
+  color: #d1d5db;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.qr-credit a:hover {
+  color: var(--amber);
+  text-decoration: underline;
+}
+
+.qr-credit-sep {
+  margin: 0 4px;
+  opacity: 0.45;
+}
+
 .bpm-form {
   display: flex;
   gap: 8px;

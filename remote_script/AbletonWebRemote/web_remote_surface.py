@@ -37,6 +37,9 @@ class AbletonWebRemoteSurface:
         self._last_state_json = ""
         self._last_push_time = 0.0
         self._last_record_start_time = None
+        self._was_recording = False
+        self._had_recent_recording = False
+        self._scrap_pending = None
         self._last_start_target = None
         self._pending_play_target = None
         self._post_play_snap = None
@@ -192,8 +195,33 @@ class AbletonWebRemoteSurface:
         try:
             song = self._c_instance.song()
             is_playing = bool(song.is_playing)
+            is_recording_now = is_playing and bool(song.record_mode)
             cur_time = float(song.current_song_time)
             is_counting_in = bool(getattr(song, "is_counting_in", False))
+
+            # Track recording sessions even if started directly inside Ableton Live
+            if is_recording_now and not self._was_recording:
+                if self._last_record_start_time is None or abs(cur_time - self._last_record_start_time) > 2.0:
+                    self._last_record_start_time = cur_time
+                self._had_recent_recording = True
+            self._was_recording = is_recording_now
+
+            # Complete deferred Scrap Take once Live finishes stopping & commits clip to Undo stack
+            if self._scrap_pending is not None:
+                if not is_playing:
+                    if self._scrap_pending["stopped_at"] is None:
+                        self._scrap_pending["stopped_at"] = now
+                    elif (now - self._scrap_pending["stopped_at"]) >= 0.25:
+                        rewind_to = self._scrap_pending["rewind_to"]
+                        self._scrap_pending = None
+                        self._had_recent_recording = False
+                        if song.can_undo:
+                            song.undo()
+                        if rewind_to is not None:
+                            self._seek_to(song, rewind_to)
+                        force_push = True
+                elif now > self._scrap_pending["deadline"]:
+                    self._scrap_pending = None
 
             if is_playing:
                 # Clear pause only if Live actually started playing (not while still stopping after Pause)
@@ -336,15 +364,17 @@ class AbletonWebRemoteSurface:
 
         elif cmd == "record":
             self._clear_pause()
+            self._scrap_pending = None
             if song.record_mode and song.is_playing:
-                song.record_mode = False
                 song.stop_playing()
+                song.record_mode = False
             else:
                 self._last_record_start_time = (
                     self._pending_play_target
                     if self._pending_play_target is not None
                     else float(song.current_song_time)
                 )
+                self._had_recent_recording = True
                 song.record_mode = True
                 if not song.is_playing:
                     self._begin_playback(song, allow_resume=False)
@@ -353,16 +383,34 @@ class AbletonWebRemoteSurface:
             song.record_mode = not bool(song.record_mode)
 
         elif cmd == "scrap_take":
-            # Stop recording, undo the take, and rewind to where recording started
-            was_recording = bool(song.record_mode) or bool(song.is_playing)
+            # Stop recording, wait for Live to commit the clip to Undo history, then undo & rewind
+            was_active_rec = bool(song.is_playing) and bool(song.record_mode)
+            rewind_to = self._last_record_start_time
+            self._clear_pause()
+            self._post_play_snap = None
+            self._stop_snap_target = None
+
             if song.is_playing:
                 song.stop_playing()
             if song.record_mode:
                 song.record_mode = False
-            if was_recording and song.can_undo:
-                song.undo()
-            if self._last_record_start_time is not None:
-                self._seek_to(song, self._last_record_start_time)
+
+            if was_active_rec:
+                # Defer undo until Live finishes stopping and pushes the recorded take onto Undo stack
+                self._scrap_pending = {
+                    "rewind_to": rewind_to,
+                    "stopped_at": None if song.is_playing else time.monotonic(),
+                    "deadline": time.monotonic() + 2.5,
+                }
+            elif self._had_recent_recording:
+                # User stopped recording a moment ago and now tapped Scrap Take
+                self._had_recent_recording = False
+                if song.can_undo:
+                    song.undo()
+                if rewind_to is not None:
+                    self._seek_to(song, rewind_to)
+            elif rewind_to is not None:
+                self._seek_to(song, rewind_to)
 
         elif cmd == "restart":
             self._seek_to(song, 0.0)

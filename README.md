@@ -2,6 +2,8 @@
 
 A zero-dependency local Wi-Fi web remote that runs **directly inside Ableton Live 12** (macOS & Windows) — no external Python installation, no background server to launch, and no apps to install on bandmates' phones.
 
+Built in Berlin by alt-rock band **[Feeling Like A Million](https://open.spotify.com/artist/2oFYkq6bFx58bcHyNle61B)** while recording Album #3.
+
 > **New to GitHub or just want the quick guide?** Open **[Quick-Start-Manual.pdf](./Quick-Start-Manual.pdf)** (printable 2-page musician's guide for Mac & Windows).
 
 ## Features
@@ -75,3 +77,15 @@ Then restart Ableton Live 12 if it was already open.
   - Use the IP address URL shown in the QR modal (`http://192.168.x.x:8080`) rather than `.local` on Android.
 - **Custom Ableton User Library path**:
   - If you moved Ableton's User Library to a custom folder, copy `remote_script/AbletonWebRemote` into `<Your User Library>/Remote Scripts/AbletonWebRemote`.
+
+---
+
+## Built by Feeling Like A Million (Berlin)
+
+We built Ableton Web Remote for our own Berlin rehearsal room because running back and forth to the studio Mac between drum, bass, and guitar takes drove us crazy. It is completely free and MIT-licensed for every band and home studio.
+
+If this saved your rehearsal or tracking session, check out our music — we're currently working on Album #3 (heavy 90s grunge/stoner riffs & harmonies):
+
+- **Listen on Spotify:** [Feeling Like A Million](https://open.spotify.com/artist/2oFYkq6bFx58bcHyNle61B)
+- **Follow on Instagram:** [@feeling_like_a_million](https://www.instagram.com/feeling_like_a_million)
+- **Watch Live & Studio Clips:** [YouTube (@feelinglikeamillion1)](https://www.youtube.com/@feelinglikeamillion1)
