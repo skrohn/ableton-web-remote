@@ -349,7 +349,6 @@ class DemoAbletonEngine:
 
         self._transport: dict[str, Any] = {
             "is_playing": False,
-            "is_paused": False,
             "record_mode": False,
             "is_counting_in": False,
             "metronome": True,
@@ -553,22 +552,17 @@ class DemoAbletonEngine:
             if cmd == "play_toggle":
                 if t["is_playing"]:
                     t["is_playing"] = False
-                    t["is_paused"] = True
                     t["record_mode"] = False
+                    t["current_time"] = self._start_marker
                 else:
-                    if not t["is_paused"]:
-                        t["current_time"] = self._start_marker
-                    t["is_paused"] = False
+                    t["current_time"] = self._start_marker
                     t["is_playing"] = True
             elif cmd == "start_playing":
-                t["is_paused"] = False
                 t["current_time"] = self._start_marker
                 t["is_playing"] = True
             elif cmd == "continue_playing":
-                t["is_paused"] = False
                 t["is_playing"] = True
             elif cmd == "stop":
-                t["is_paused"] = False
                 if t["is_playing"]:
                     t["is_playing"] = False
                     t["record_mode"] = False
@@ -577,10 +571,10 @@ class DemoAbletonEngine:
                     t["current_time"] = 0.0
                     self._start_marker = 0.0
             elif cmd == "record":
-                t["is_paused"] = False
                 if t["record_mode"] and t["is_playing"]:
                     t["record_mode"] = False
                     t["is_playing"] = False
+                    t["current_time"] = self._start_marker
                 else:
                     self._push_undo_locked()
                     self._last_rec_pos = t["current_time"]
@@ -592,7 +586,6 @@ class DemoAbletonEngine:
             elif cmd == "scrap_take":
                 was_active = t["record_mode"] or t["is_playing"]
                 t["is_playing"] = False
-                t["is_paused"] = False
                 t["record_mode"] = False
                 if was_active and self._undo_stack:
                     self._undo_stack.pop()
@@ -600,18 +593,15 @@ class DemoAbletonEngine:
                     t["current_time"] = self._last_rec_pos
                     self._start_marker = self._last_rec_pos
             elif cmd == "restart":
-                t["is_paused"] = False
                 t["current_time"] = 0.0
                 self._start_marker = 0.0
             elif cmd == "jump_bars":
                 bars = float(data.get("bars", 0.0))
                 beat_unit = 4.0 / float(t["sig_den"])
                 bpb = float(t["sig_num"]) * beat_unit
-                t["is_paused"] = False
                 t["current_time"] = max(0.0, t["current_time"] + bars * bpb)
                 self._start_marker = t["current_time"]
             elif cmd == "jump_to_time":
-                t["is_paused"] = False
                 t["current_time"] = max(0.0, float(data.get("time", 0.0)))
                 self._start_marker = t["current_time"]
             elif cmd == "undo":
@@ -711,7 +701,6 @@ class DemoAbletonEngine:
                 and_play = bool(data.get("play", False))
                 for cue in self._cues:
                     if cue["index"] == idx:
-                        t["is_paused"] = False
                         t["current_time"] = cue["time"]
                         self._start_marker = cue["time"]
                         if and_play:
@@ -720,7 +709,6 @@ class DemoAbletonEngine:
             elif cmd == "jump_prev_cue":
                 cur = t["current_time"]
                 earlier = [c for c in self._cues if c["time"] < cur - 0.5]
-                t["is_paused"] = False
                 if earlier:
                     t["current_time"] = max(earlier, key=lambda c: c["time"])["time"]
                 else:
@@ -730,7 +718,6 @@ class DemoAbletonEngine:
                 cur = t["current_time"]
                 later = [c for c in self._cues if c["time"] > cur + 0.1]
                 if later:
-                    t["is_paused"] = False
                     t["current_time"] = min(later, key=lambda c: c["time"])["time"]
                     self._start_marker = t["current_time"]
             elif cmd == "set_or_delete_cue":

@@ -247,11 +247,9 @@
       dots[i].classList.toggle("active", i + 1 === beat);
     }
 
-    // Primary transport buttons
-    const isPaused = Boolean(tr.is_paused) && !isPlaying;
+    // Primary transport buttons (Live-native: Play / Stop, no Pause mode)
     el.btnPlay.classList.toggle("active", isPlaying);
-    el.btnPlay.classList.toggle("paused", isPaused);
-    el.labelPlay.textContent = isPlaying ? "PAUSE" : isPaused ? "RESUME" : "PLAY";
+    el.labelPlay.textContent = isPlaying ? "PLAYING" : "PLAY";
 
     el.btnRecord.classList.toggle("active", isActivelyRecording);
     el.btnRecord.classList.toggle("armed-only", isRecordMode && !isPlaying);

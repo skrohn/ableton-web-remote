@@ -44,10 +44,8 @@ class AbletonWebRemoteSurface:
         self._pending_play_target = None
         self._post_play_snap = None
         self._stop_snap_target = None
-        self._stop_snap_until = 0.0
-        self._is_paused = False
-        self._paused_anchor = None
-        self._paused_grace_until = 0.0
+        self._seek_guard_until = 0.0
+        self._pending_cue_op = None
         self._disconnected = False
 
         # Publish initial snapshot before opening HTTP port
@@ -223,22 +221,22 @@ class AbletonWebRemoteSurface:
                 elif now > self._scrap_pending["deadline"]:
                     self._scrap_pending = None
 
-            if is_playing:
-                # Clear pause only if Live actually started playing (not while still stopping after Pause)
-                if self._is_paused and now > self._paused_grace_until:
-                    self._clear_pause()
+            # Step multi-tick cue delete/move operations (Live 12 checks cue-at-playhead on next tick)
+            if self._pending_cue_op is not None and not is_playing:
+                if self._step_pending_cue_op(song, now):
                     force_push = True
-
+            elif is_playing:
+                self._pending_cue_op = None
                 # Confirm Live 12 stayed at our post-start seek target once playback is active
                 if self._post_play_snap is not None:
                     snap_target, snap_ts = self._post_play_snap
                     if is_counting_in:
                         self._post_play_snap = (snap_target, now)
                     else:
-                        if abs(cur_time - snap_target) > 0.6:
+                        if abs(cur_time - snap_target) > 0.5:
                             song.current_song_time = snap_target
                             force_push = True
-                        if (now - snap_ts) > 0.15:
+                        if (now - snap_ts) > 0.35:
                             self._post_play_snap = None
             else:
                 self._post_play_snap = None
@@ -249,18 +247,13 @@ class AbletonWebRemoteSurface:
                     self._stop_snap_target = None
                     song.current_song_time = target
                     self._pending_play_target = target
+                    self._seek_guard_until = now + 0.25
                     force_push = True
-                elif self._is_paused:
-                    if now <= self._paused_grace_until or self._paused_anchor is None:
-                        self._paused_anchor = cur_time
-                    elif abs(cur_time - self._paused_anchor) > 0.25:
-                        # User manually moved cursor in Live while paused
-                        self._clear_pause()
-                        force_push = True
                 elif self._pending_play_target is not None:
-                    if now > self._stop_snap_until and abs(cur_time - self._pending_play_target) > 0.25:
-                        # User manually clicked elsewhere in Live while stopped -> honor Live's cursor
+                    if now > self._seek_guard_until and abs(cur_time - self._pending_play_target) > 0.25:
+                        # User manually moved cursor in Live while stopped -> honor Live's cursor
                         self._pending_play_target = None
+                        self._last_start_target = None
         except Exception:
             is_playing = False
 
@@ -273,39 +266,26 @@ class AbletonWebRemoteSurface:
     # Command Handling
     # ------------------------------------------------------------------
 
-    def _clear_pause(self):
-        self._is_paused = False
-        self._paused_anchor = None
-
     def _seek_to(self, song, target_time):
         """Move playhead to target_time (beats) and remember it so Play/Rec starts here in Live 12."""
         target = max(0.0, float(target_time))
-        self._clear_pause()
         self._stop_snap_target = None
+        self._post_play_snap = None
         self._last_start_target = target
         song.current_song_time = target
         if not song.is_playing:
             self._pending_play_target = target
-            self._stop_snap_until = time.monotonic() + 0.15
+            self._seek_guard_until = time.monotonic() + 0.25
         else:
             self._pending_play_target = None
 
-    def _begin_playback(self, song, allow_resume=False):
+    def _begin_playback(self, song):
         """
-        Live 12 verified playback start:
-          - If paused and allow_resume=True -> song.continue_playing() resumes exact paused beat.
+        Live 12 verified playback start (no Pause mode — matches Ableton Live):
           - If a seek happened while stopped -> song.start_playing() THEN set current_song_time = target.
-          - Otherwise -> song.start_playing() from Live's Play Start Marker.
+          - Otherwise -> song.start_playing() from Live's own Play Start Marker.
         """
-        if allow_resume and self._is_paused:
-            self._clear_pause()
-            self._pending_play_target = None
-            self._post_play_snap = None
-            song.continue_playing()
-            return
-
         target = self._pending_play_target
-        self._clear_pause()
         self._pending_play_target = None
         self._stop_snap_target = None
 
@@ -319,55 +299,102 @@ class AbletonWebRemoteSurface:
             self._last_start_target = float(song.current_song_time)
             self._post_play_snap = None
 
+    def _step_pending_cue_op(self, song, now):
+        """Execute multi-tick delete_cue / move_cue state machine cleanly on Live's main thread."""
+        op = self._pending_cue_op
+        if op is None or now < op["due"]:
+            return False
+
+        self._seek_guard_until = now + 0.3
+        kind = op["kind"]
+        stage = op["stage"]
+
+        if kind == "delete":
+            if stage == "toggle":
+                song.set_or_delete_cue()
+                op["stage"] = "restore"
+                op["due"] = now + 0.06
+                return True
+            elif stage == "restore":
+                song.current_song_time = op["prev_time"]
+                self._pending_cue_op = None
+                self._seek_guard_until = now + 0.25
+                return True
+
+        elif kind == "move":
+            if stage == "delete_old":
+                song.set_or_delete_cue()
+                op["stage"] = "seek_target"
+                op["due"] = now + 0.06
+                return True
+            elif stage == "seek_target":
+                song.current_song_time = float(op["target_time"])
+                op["stage"] = "create_new"
+                op["due"] = now + 0.06
+                return True
+            elif stage == "create_new":
+                song.set_or_delete_cue()
+                op["stage"] = "rename_and_finish"
+                op["due"] = now + 0.06
+                return True
+            elif stage == "rename_and_finish":
+                target_time = float(op["target_time"])
+                old_name = op["old_name"]
+                new_cues = list(song.cue_points)
+                if new_cues:
+                    created = min(new_cues, key=lambda c: abs(float(c.time) - target_time))
+                    if abs(float(created.time) - target_time) < 0.1:
+                        try:
+                            created.name = old_name
+                        except Exception:
+                            pass
+                final_time = float(op["final_time"])
+                self._pending_cue_op = None
+                self._seek_to(song, final_time)
+                return True
+
+        self._pending_cue_op = None
+        return False
+
+    def _stop_playback(self, song):
+        """Stop playback and return playhead to the start target once Live finishes stopping."""
+        self._post_play_snap = None
+        song.stop_playing()
+        if self._last_start_target is not None:
+            self._stop_snap_target = self._last_start_target
+            self._seek_guard_until = time.monotonic() + 0.3
+
     def _handle_command(self, cmd, data):
         song = self._c_instance.song()
 
         # --- Transport & Recording ---
         if cmd == "play_toggle":
             if song.is_playing:
-                # Pause: stop at current beat so continue_playing() resumes right here
-                self._pending_play_target = None
-                self._post_play_snap = None
-                self._stop_snap_target = None
-                self._is_paused = True
-                self._paused_anchor = None
-                self._paused_grace_until = time.monotonic() + 0.35
-                song.stop_playing()
+                self._stop_playback(song)
             else:
-                self._begin_playback(song, allow_resume=True)
+                self._begin_playback(song)
 
         elif cmd == "start_playing":
-            self._clear_pause()
-            self._pending_play_target = None
-            song.start_playing()
+            self._begin_playback(song)
 
         elif cmd == "continue_playing":
-            self._clear_pause()
             self._pending_play_target = None
+            self._stop_snap_target = None
+            self._post_play_snap = None
             song.continue_playing()
 
         elif cmd == "stop":
-            was_paused = self._is_paused
-            self._clear_pause()
-            self._post_play_snap = None
             if song.is_playing:
-                song.stop_playing()
-                if self._last_start_target is not None:
-                    self._stop_snap_target = self._last_start_target
-                    self._stop_snap_until = time.monotonic() + 0.25
-            elif was_paused and self._last_start_target is not None:
-                # First Stop while paused returns playhead to where playback started
-                self._seek_to(song, self._last_start_target)
+                self._stop_playback(song)
             else:
                 # Classic DAW behavior: pressing Stop while already stopped rewinds to bar 1
                 self._seek_to(song, 0.0)
 
         elif cmd == "record":
-            self._clear_pause()
             self._scrap_pending = None
             if song.record_mode and song.is_playing:
-                song.stop_playing()
                 song.record_mode = False
+                self._stop_playback(song)
             else:
                 self._last_record_start_time = (
                     self._pending_play_target
@@ -377,7 +404,7 @@ class AbletonWebRemoteSurface:
                 self._had_recent_recording = True
                 song.record_mode = True
                 if not song.is_playing:
-                    self._begin_playback(song, allow_resume=False)
+                    self._begin_playback(song)
 
         elif cmd == "record_punch":
             song.record_mode = not bool(song.record_mode)
@@ -386,7 +413,6 @@ class AbletonWebRemoteSurface:
             # Stop recording, wait for Live to commit the clip to Undo history, then undo & rewind
             was_active_rec = bool(song.is_playing) and bool(song.record_mode)
             rewind_to = self._last_record_start_time
-            self._clear_pause()
             self._post_play_snap = None
             self._stop_snap_target = None
 
@@ -533,20 +559,31 @@ class AbletonWebRemoteSurface:
                     self._begin_playback(song)
 
         elif cmd == "jump_prev_cue":
-            song.jump_to_prev_cue()
-            if not song.is_playing:
-                self._seek_to(song, float(song.current_song_time))
+            cur = (
+                self._pending_play_target
+                if (not song.is_playing and self._pending_play_target is not None)
+                else float(song.current_song_time)
+            )
+            earlier = [float(c.time) for c in song.cue_points if float(c.time) < cur - 0.5]
+            self._seek_to(song, max(earlier) if earlier else 0.0)
 
         elif cmd == "jump_next_cue":
-            song.jump_to_next_cue()
-            if not song.is_playing:
-                self._seek_to(song, float(song.current_song_time))
+            cur = (
+                self._pending_play_target
+                if (not song.is_playing and self._pending_play_target is not None)
+                else float(song.current_song_time)
+            )
+            later = [float(c.time) for c in song.cue_points if float(c.time) > cur + 0.1]
+            if later:
+                self._seek_to(song, min(later))
 
         elif cmd == "set_or_delete_cue":
+            prev_time = float(song.current_song_time)
             if not song.is_playing and data.get("snap", True):
                 bpb = self._beats_per_bar(song)
-                snapped = max(0.0, round(float(song.current_song_time) / bpb) * bpb)
+                snapped = max(0.0, round(prev_time / bpb) * bpb)
                 song.current_song_time = float(snapped)
+                self._seek_guard_until = time.monotonic() + 0.25
             song.set_or_delete_cue()
 
         elif cmd == "rename_cue":
@@ -579,22 +616,21 @@ class AbletonWebRemoteSurface:
                     if other_idx != idx and abs(float(other.time) - target_time) < 0.01:
                         return
                 prev_time = float(song.current_song_time)
-                song.current_song_time = old_time
-                song.set_or_delete_cue()
-                song.current_song_time = float(target_time)
-                song.set_or_delete_cue()
-                # Restore original locator name on newly created cue point
-                new_cues = list(song.cue_points)
-                if new_cues:
-                    created = min(new_cues, key=lambda c: abs(float(c.time) - target_time))
-                    if abs(float(created.time) - target_time) < 0.1:
-                        try:
-                            created.name = old_name
-                        except Exception:
-                            pass
                 was_on_cue = abs(prev_time - old_time) < 0.1
-                self._clear_pause()
-                song.current_song_time = float(target_time) if (data.get("to_playhead") or was_on_cue) else prev_time
+                final_time = float(target_time) if (data.get("to_playhead") or was_on_cue) else prev_time
+                # Seek now, then delete/create/rename on subsequent ticks so Live 12 registers cue-at-playhead
+                song.current_song_time = old_time
+                now = time.monotonic()
+                self._seek_guard_until = now + 0.3
+                self._pending_cue_op = {
+                    "kind": "move",
+                    "stage": "delete_old",
+                    "old_time": old_time,
+                    "target_time": float(target_time),
+                    "old_name": old_name,
+                    "final_time": final_time,
+                    "due": now + 0.06,
+                }
 
         elif cmd == "delete_cue":
             if song.is_playing:
@@ -603,9 +639,17 @@ class AbletonWebRemoteSurface:
             cues = list(song.cue_points)
             if 0 <= idx < len(cues):
                 prev_time = float(song.current_song_time)
-                song.current_song_time = float(cues[idx].time)
-                song.set_or_delete_cue()
-                song.current_song_time = prev_time
+                old_time = float(cues[idx].time)
+                song.current_song_time = old_time
+                now = time.monotonic()
+                self._seek_guard_until = now + 0.3
+                self._pending_cue_op = {
+                    "kind": "delete",
+                    "stage": "toggle",
+                    "old_time": old_time,
+                    "prev_time": prev_time,
+                    "due": now + 0.06,
+                }
 
         # --- Tracks & Mixer ---
         elif cmd == "track_arm":
@@ -851,7 +895,6 @@ class AbletonWebRemoteSurface:
             "mode": "live",
             "transport": {
                 "is_playing": bool(song.is_playing),
-                "is_paused": bool(self._is_paused and not song.is_playing),
                 "record_mode": bool(song.record_mode),
                 "is_counting_in": bool(getattr(song, "is_counting_in", False)),
                 "metronome": bool(song.metronome),

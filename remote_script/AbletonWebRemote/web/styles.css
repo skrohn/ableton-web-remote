@@ -271,12 +271,6 @@ body.is-recording .beat-dot.active {
   box-shadow: 0 0 20px var(--green-glow);
 }
 
-.t-btn-play.paused {
-  background: rgba(34, 197, 94, 0.16);
-  border-color: var(--green);
-  color: #86efac;
-}
-
 .t-btn-rec {
   border-color: rgba(239, 68, 68, 0.45);
   color: #fca5a5;
