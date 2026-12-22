@@ -31,7 +31,7 @@ ableton-web-remote/
 
 ## First-Time Setup (No Python or Git Needed)
 
-1. **[Download the latest ZIP](https://github.com/skrohn/ableton-web-remote/archive/refs/heads/main.zip)** and unzip it somewhere permanent (e.g. `Documents/ableton-web-remote`).
+1. **[Download the latest release](https://github.com/skrohn/ableton-web-remote/releases/latest)** (Source code `.zip`) and unzip it somewhere permanent (e.g. `Documents/ableton-web-remote`).
 2. **Open your OS folder and run Install**:
    - **macOS:** Open **`mac/`** → double-click **`Install.command`** *(first time: right-click → **Open** if macOS prompts)*.
    - **Windows:** Open **`windows/`** → double-click **`Install.bat`**.

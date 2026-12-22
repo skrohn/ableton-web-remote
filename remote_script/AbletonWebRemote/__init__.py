@@ -8,7 +8,10 @@ Then select "AbletonWebRemote" under:
   Ableton Live -> Settings -> Link, Tempo & MIDI -> Control Surface
 """
 
+from .version import VERSION
 from .web_remote_surface import AbletonWebRemoteSurface
+
+__version__ = VERSION
 
 
 def create_instance(c_instance):

@@ -497,6 +497,7 @@ class DemoAbletonEngine:
         return {
             "connected": True,
             "mode": "demo",
+            "version": "1.1.0",
             "transport": t,
             "cues": cues_out,
             "tracks": tracks_out,

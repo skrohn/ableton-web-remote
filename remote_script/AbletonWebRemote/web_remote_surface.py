@@ -17,6 +17,7 @@ import traceback
 import Live
 
 from .embedded_http import EmbeddedWebServer, StateHub, load_config, open_qr_in_browser
+from .version import VERSION
 
 # Tracks how many times AbletonWebRemote was instantiated in this Live process.
 # 1 = initial Ableton startup (respects auto_open_qr);
@@ -127,9 +128,9 @@ class AbletonWebRemoteSurface:
         try:
             url = self._web.start()
             _SESSION_INIT_COUNT += 1
-            self._log("AbletonWebRemote listening at %s (init #%d)" % (url, _SESSION_INIT_COUNT))
+            self._log("AbletonWebRemote v%s listening at %s (init #%d)" % (VERSION, url, _SESSION_INIT_COUNT))
             try:
-                self._c_instance.show_message("AbletonWebRemote: %s" % url)
+                self._c_instance.show_message("AbletonWebRemote v%s: %s" % (VERSION, url))
             except Exception:
                 pass
             cfg = load_config()
@@ -832,6 +833,7 @@ class AbletonWebRemoteSurface:
         return {
             "connected": True,
             "mode": "live",
+            "version": VERSION,
             "transport": {
                 "is_playing": bool(song.is_playing),
                 "record_mode": bool(song.record_mode),

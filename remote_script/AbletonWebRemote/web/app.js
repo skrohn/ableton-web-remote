@@ -73,6 +73,7 @@
     qrUrlBonjour: document.getElementById("qr-url-bonjour"),
     qrAutoOpenRow: document.getElementById("qr-auto-open-row"),
     chkAutoOpenQr: document.getElementById("chk-auto-open-qr"),
+    appVersion: document.getElementById("app-version"),
     bpmModal: document.getElementById("bpm-modal"),
     btnCloseBpm: document.getElementById("btn-close-bpm"),
     bpmForm: document.getElementById("bpm-form"),
@@ -223,6 +224,9 @@
     el.offlineBanner.classList.toggle("hidden", connected || isDemo);
     el.recIndicator.classList.toggle("hidden", !isActivelyRecording);
     document.body.classList.toggle("is-recording", isActivelyRecording);
+    if (el.appVersion && state.version) {
+      el.appVersion.textContent = `v${state.version} · `;
+    }
 
     // Timecode
     const bar = tr.bar || 1;
