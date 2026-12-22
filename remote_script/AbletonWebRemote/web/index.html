@@ -56,22 +56,18 @@
     <!-- Pinned Transport & Recording Console -->
     <section class="transport-panel" aria-label="Transport and Recording">
       <div class="transport-primary">
-        <button id="btn-restart" class="t-btn t-btn-nav" title="Back to Bar 1">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+        <button id="btn-stop" class="t-btn t-btn-stop" title="Back to Bar 1">
+          <svg id="icon-stop" class="hidden" viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
+            <rect x="5" y="5" width="14" height="14" rx="2"></rect>
+          </svg>
+          <svg id="icon-start" viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
             <rect x="4" y="5" width="3" height="14" rx="1"></rect>
             <polygon points="20,5 9,12 20,19"></polygon>
           </svg>
-          <span>START</span>
+          <span id="label-stop">START</span>
         </button>
 
-        <button id="btn-stop" class="t-btn t-btn-stop" title="Stop (tap again to rewind)">
-          <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
-            <rect x="5" y="5" width="14" height="14" rx="2"></rect>
-          </svg>
-          <span>STOP</span>
-        </button>
-
-        <button id="btn-play" class="t-btn t-btn-play" title="Play / Pause">
+        <button id="btn-play" class="t-btn t-btn-play" title="Play / Stop">
           <svg id="icon-play" viewBox="0 0 24 24" width="26" height="26" fill="currentColor">
             <polygon points="6,4 20,12 6,20"></polygon>
           </svg>
@@ -173,11 +169,11 @@
         <div class="panel-header">
           <div class="panel-title-stack">
             <h2>Locators</h2>
-            <span class="panel-hint">Tap to jump · Hold to edit</span>
+            <span class="panel-hint">Tap to jump · Tap again to play · Hold to edit</span>
           </div>
-          <label class="toggle-inline" title="Start playback immediately when tapping a locator">
-            <input type="checkbox" id="chk-autoplay-cue" />
-            <span>Jump &amp; Play</span>
+          <label class="toggle-inline" title="Automatically loop the tapped locator section">
+            <input type="checkbox" id="chk-autoloop-cue" />
+            <span>Auto-Loop</span>
           </label>
         </div>
 

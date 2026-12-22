@@ -243,6 +243,21 @@ class AbletonWebRemoteSurface:
             self._log("Could not set song.start_time: %s" % exc)
         song.current_song_time = target
 
+    def _loop_cue_section(self, song, cues, idx):
+        """Set Live's loop brace from cues[idx] to the next locator and enable Loop."""
+        cue = cues[idx]
+        start_t = float(cue.time)
+        bpb = self._beats_per_bar(song)
+        later = sorted([float(c.time) for c in cues if float(c.time) > start_t + 0.01])
+        if later:
+            length = max(bpb, later[0] - start_t)
+        else:
+            length = max(bpb, float(song.loop_length) or (8.0 * bpb))
+        song.loop_start = start_t
+        song.loop_length = float(length)
+        song.loop = True
+        return start_t
+
     def _begin_playback(self, song):
         """Start playback natively from Live's Play Start Marker (song.start_time)."""
         song.start_playing()
@@ -453,17 +468,7 @@ class AbletonWebRemoteSurface:
             idx = int(data.get("index", -1))
             cues = list(song.cue_points)
             if 0 <= idx < len(cues):
-                cue = cues[idx]
-                start_t = float(cue.time)
-                bpb = self._beats_per_bar(song)
-                later = sorted([float(c.time) for c in cues if float(c.time) > start_t + 0.01])
-                if later:
-                    length = max(bpb, later[0] - start_t)
-                else:
-                    length = max(bpb, float(song.loop_length) or (8.0 * bpb))
-                song.loop_start = start_t
-                song.loop_length = float(length)
-                song.loop = True
+                start_t = self._loop_cue_section(song, cues, idx)
                 if not song.is_playing:
                     self._seek_to(song, start_t)
 
@@ -487,13 +492,18 @@ class AbletonWebRemoteSurface:
         # --- Arrangement Cue Points / Locators ---
         elif cmd == "jump_to_cue":
             idx = int(data.get("index", -1))
+            auto_loop = bool(data.get("auto_loop", False))
+            play_if_active = bool(data.get("play_if_active", True))
             and_play = bool(data.get("play", False))
-            cues = song.cue_points
+            cues = list(song.cue_points)
             if 0 <= idx < len(cues):
                 cue = cues[idx]
                 cue_time = float(cue.time)
+                already_at_cue = (not song.is_playing) and (abs(float(song.current_song_time) - cue_time) < 0.25)
+                if auto_loop:
+                    self._loop_cue_section(song, cues, idx)
                 self._seek_to(song, cue_time)
-                if and_play and not song.is_playing:
+                if not song.is_playing and (and_play or (play_if_active and already_at_cue)):
                     self._begin_playback(song)
 
         elif cmd == "jump_prev_cue":

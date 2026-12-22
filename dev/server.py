@@ -698,12 +698,23 @@ class DemoAbletonEngine:
                 t["tempo"] = max(20.0, min(999.0, t["tempo"] + float(data.get("delta", 0.0))))
             elif cmd == "jump_to_cue":
                 idx = int(data.get("index", -1))
+                auto_loop = bool(data.get("auto_loop", False))
+                play_if_active = bool(data.get("play_if_active", True))
                 and_play = bool(data.get("play", False))
                 for cue in self._cues:
                     if cue["index"] == idx:
+                        already_at_cue = (not t["is_playing"]) and (abs(t["current_time"] - cue["time"]) < 0.25)
+                        if auto_loop:
+                            start_t = float(cue["time"])
+                            bpb = self._beats_per_bar()
+                            later = sorted([float(c["time"]) for c in self._cues if float(c["time"]) > start_t + 0.01])
+                            length = max(bpb, later[0] - start_t) if later else max(bpb, float(t["loop_length"]) or (8.0 * bpb))
+                            t["loop_start"] = start_t
+                            t["loop_length"] = float(length)
+                            t["loop"] = True
                         t["current_time"] = cue["time"]
                         self._start_marker = cue["time"]
-                        if and_play:
+                        if not t["is_playing"] and (and_play or (play_if_active and already_at_cue)):
                             t["is_playing"] = True
                         break
             elif cmd == "jump_prev_cue":

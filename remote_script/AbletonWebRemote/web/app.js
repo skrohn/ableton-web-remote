@@ -27,8 +27,10 @@
     beatDots: document.getElementById("beat-dots"),
     btnWakeLock: document.getElementById("btn-wakelock"),
     btnQr: document.getElementById("btn-qr"),
-    btnRestart: document.getElementById("btn-restart"),
     btnStop: document.getElementById("btn-stop"),
+    iconStop: document.getElementById("icon-stop"),
+    iconStart: document.getElementById("icon-start"),
+    labelStop: document.getElementById("label-stop"),
     btnPlay: document.getElementById("btn-play"),
     labelPlay: document.getElementById("label-play"),
     btnRecord: document.getElementById("btn-record"),
@@ -52,7 +54,7 @@
     countUnarmed: document.getElementById("count-unarmed"),
     pillArmed: document.querySelector('[data-track-filter="armed"]'),
     pillUnarmed: document.querySelector('[data-track-filter="unarmed"]'),
-    chkAutoPlayCue: document.getElementById("chk-autoplay-cue"),
+    chkAutoLoopCue: document.getElementById("chk-autoloop-cue"),
     btnPrevCue: document.getElementById("btn-prev-cue"),
     btnNextCue: document.getElementById("btn-next-cue"),
     btnDropCue: document.getElementById("btn-drop-cue"),
@@ -98,13 +100,13 @@
     toast: document.getElementById("toast"),
   };
 
-  // Restore saved preference for Jump & Play
+  // Restore saved preference for Auto-Loop on locators
   try {
-    el.chkAutoPlayCue.checked = localStorage.getItem("ableton_autoplay_cue") === "1";
+    el.chkAutoLoopCue.checked = localStorage.getItem("ableton_autoloop_cue") === "1";
   } catch (_) {}
-  el.chkAutoPlayCue.addEventListener("change", () => {
+  el.chkAutoLoopCue.addEventListener("change", () => {
     try {
-      localStorage.setItem("ableton_autoplay_cue", el.chkAutoPlayCue.checked ? "1" : "0");
+      localStorage.setItem("ableton_autoloop_cue", el.chkAutoLoopCue.checked ? "1" : "0");
     } catch (_) {}
   });
 
@@ -247,7 +249,12 @@
       dots[i].classList.toggle("active", i + 1 === beat);
     }
 
-    // Primary transport buttons (Live-native: Play / Stop, no Pause mode)
+    // Primary transport buttons (Live-native: Stop/Start + Play/Playing + Rec)
+    el.iconStop.classList.toggle("hidden", !isPlaying);
+    el.iconStart.classList.toggle("hidden", isPlaying);
+    el.labelStop.textContent = isPlaying ? "STOP" : "START";
+    el.btnStop.title = isPlaying ? "Stop playback" : "Back to Bar 1";
+
     el.btnPlay.classList.toggle("active", isPlaying);
     el.labelPlay.textContent = isPlaying ? "PLAYING" : "PLAY";
 
@@ -338,9 +345,17 @@
         return;
       }
       vibrate(14);
-      const play = el.chkAutoPlayCue.checked;
-      sendCmd("jump_to_cue", { index: cue.index, play });
-      showToast(`Jumped to ${cue.name}`);
+      const autoLoop = el.chkAutoLoopCue.checked;
+      const tr = latestState?.transport || {};
+      const alreadyAtCue = !tr.is_playing && Math.abs((tr.current_time || 0) - cue.time) < 0.25;
+      sendCmd("jump_to_cue", { index: cue.index, auto_loop: autoLoop, play_if_active: true });
+      if (alreadyAtCue) {
+        showToast(`Playing from ${cue.name}`);
+      } else if (autoLoop) {
+        showToast(`Looping ${cue.name}`);
+      } else {
+        showToast(`Jumped to ${cue.name}`);
+      }
     });
   }
 
@@ -791,15 +806,13 @@
   }
 
   // ---------------- Button Bindings ----------------
-  el.btnRestart.addEventListener("click", () => {
-    vibrate(12);
-    sendCmd("restart");
-    showToast("Back to Bar 1");
-  });
-
   el.btnStop.addEventListener("click", () => {
     vibrate(14);
+    const wasPlaying = Boolean(latestState?.transport?.is_playing);
     sendCmd("stop");
+    if (!wasPlaying) {
+      showToast("Back to Bar 1");
+    }
   });
 
   el.btnPlay.addEventListener("click", () => {

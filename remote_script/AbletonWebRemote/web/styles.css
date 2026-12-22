@@ -240,7 +240,7 @@ body.is-recording .beat-dot.active {
 
 .transport-primary {
   display: grid;
-  grid-template-columns: 0.85fr 1fr 1.25fr 1.25fr;
+  grid-template-columns: 1fr 1.3fr 1.3fr;
   gap: 8px;
 }
 
